@@ -392,3 +392,12 @@ commands:
         description: (Optional) Comma separated list of pipeline IDs to include in the migration
       - name: exclude-pipeline-ids
         description: (Optional) Comma separated list of pipeline IDs to exclude from the migration
+
+  - name: deploy-app
+    description: Deploy the UCX Databricks App, a web UI to run the assessment, review and edit the table mapping, and
+      migrate tables. The app is named after the UCX version, for example ucx-app-0-61-0. Requires the Databricks CLI
+      with bundle support.
+    flags:
+      - name: run-as-sp
+        description: (Optional) Run every operation as the app's service principal instead of the logged-in user.
+          Workflows always run as the service principal. Default is false.

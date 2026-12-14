@@ -274,6 +274,39 @@ Before every commit, apply the consistent styleguide and formatting of the code,
 make fmt test
 ```
 
+## UCX App development
+
+The [UCX App](/docs/reference/app) has a Python backend (FastAPI) in `src/databricks/labs/ucx/app/`, and a Next.js
+frontend in `app-ui/`.
+
+The frontend's static export (`src/databricks/labs/ucx/app/static/`) and the app's hashed requirements
+(`src/databricks/labs/ucx/app/bundle/requirements.txt`, generated from `uv.lock`) are **committed**, so that
+`deploy-app` can build the wheel from source with only Python. After changing `app-ui/` or `uv.lock`, run:
+
+```shell
+make app-ui app-requirements
+```
+
+and commit the result. CI fails when the committed files are out of date. The build is reproducible: building twice
+gives the same files.
+
+You need [Node.js](https://nodejs.org/) 26 and [pnpm](https://pnpm.io/) 9.15.9 for the frontend. To develop locally,
+run the backend and the frontend side by side; `next dev` proxies `/api` to the backend:
+
+```shell
+UCX_APP_AUTH_MODE=sp uv run --all-extras uvicorn databricks.labs.ucx.app.main:app --port 8000
+cd app-ui && pnpm install --frozen-lockfile && pnpm dev
+```
+
+With `UCX_APP_AUTH_MODE=sp` the backend uses your local Databricks authentication instead of a forwarded user token.
+Set `UCX_INSTALL_FOLDER` to work with a specific UCX installation, instead of the one in your home folder.
+
+To deploy your working copy, run `databricks labs ucx deploy-app` from the root of the checkout: the labs CLI then runs
+the checkout's code, and the wheel is built from it.
+
+The frontend dependencies are pinned to exact versions in `app-ui/package.json` and locked in `app-ui/pnpm-lock.yaml`.
+When updating them, pick versions that were released at least 7 days ago, like the rest of the UCX dependencies.
+
 ## Getting overview of linter message codes
 
 To get an overview of the linter message codes, run the following command:

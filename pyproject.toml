@@ -73,6 +73,11 @@ dependencies = ["databricks-sdk>=0.58.0,<0.59.0",
 pylsp = [
     "python-lsp-server>=1.13.0,<1.14.0"
 ]
+app = [
+    "fastapi>=0.135,<0.136",
+    "uvicorn>=0.42,<0.43",
+    "gunicorn>=23.0,<24",
+]
 
 [project.entry-points.databricks]
 runtime = "databricks.labs.ucx.runtime:main"
@@ -105,6 +110,7 @@ lint = [
 pytest = [
     "coverage[toml]~=7.4.4",
     "databricks-labs-pytester>=0.7.2",
+    "httpx~=0.28.1",
     "pytest~=8.3.3",
     "pytest-cov~=4.1.0",
     "pytest-mock~=3.14.0",
