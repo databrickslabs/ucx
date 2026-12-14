@@ -1,24 +1,24 @@
 """Deployment of the UCX Databricks App: `databricks labs ucx deploy-app`.
 
-The app runs the released UCX wheel, which contains the built frontend and the hashed requirements generated from
-uv.lock (see `make build`). A `databricks labs install ucx` comes from the source archive, which has neither, so the
-wheel of the installed version is downloaded from the package index and verified against the index's sha256 digest.
+The app runs a UCX wheel that is built on the fly from the installed UCX source, the same way the UCX installer builds
+the wheel for its workflows. The frontend and the hashed requirements (generated from uv.lock) are committed in the
+package, so building the wheel only needs Python.
 """
 
 import hashlib
 import logging
 import os
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from string import Template
-from urllib.parse import urljoin
 
-import requests
 from databricks.labs.blueprint.installation import Installation
 from databricks.labs.blueprint.installer import InstallState
 from databricks.sdk import WorkspaceClient
@@ -30,21 +30,24 @@ from databricks.labs.ucx.config import WorkspaceConfig
 
 logger = logging.getLogger(__name__)
 
-DISTRIBUTION = "databricks-labs-ucx"
-DEFAULT_INDEX_URL = "https://pypi.org/simple"
 BUNDLE_PREFIX = "databricks/labs/ucx/app/bundle/"
 FRONTEND_INDEX = "databricks/labs/ucx/app/static/index.html"
 APP_RESOURCE_KEY = "ucx_app"
 
-BundleRunner = Callable[[list[str], Path], None]
+BundleRunner = Callable[[list[str], Path, dict[str, str]], None]
+WheelBuilder = Callable[[Path], Path]
 
 
 class AppDeploymentError(RuntimeError):
     """The app could not be deployed."""
 
 
-def wheel_filename(version: str) -> str:
-    return f"{DISTRIBUTION.replace('-', '_')}-{version}-py3-none-any.whl"
+def app_name(version: str = __version__) -> str:
+    """The app is named after the UCX version: ucx-app-0-61-0. App names allow lowercase letters, digits and hyphens."""
+    match = re.match(r"(\d+)\.(\d+)\.(\d+)", version)
+    if not match:
+        raise AppDeploymentError(f"Can't derive the app name from UCX version {version}")
+    return "ucx-app-" + "-".join(match.groups())
 
 
 def sha256(path: Path) -> str:
@@ -55,43 +58,52 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def download_released_wheel(version: str, target_dir: Path, *, index_url: str | None = None) -> Path:
-    """Download the released UCX wheel of a version and verify it against the digest published by the index.
+def source_root() -> Path:
+    """The root of the UCX source that is running: a git checkout, or the source that `databricks labs install` unpacked."""
+    for candidate in Path(__file__).resolve().parents:
+        if (candidate / "pyproject.toml").is_file() and (candidate / "src" / "databricks" / "labs" / "ucx").is_dir():
+            return candidate
+    raise AppDeploymentError("UCX source not found: deploy-app builds the app from the installed UCX source")
 
-    Uses the JSON form of the simple repository API (PEP 691), on PIP_INDEX_URL when set, so that package proxies work.
+
+def build_wheel(target_dir: Path) -> Path:
+    """Build the UCX wheel from source, with pip like the UCX installer does."""
+    root = source_root()
+    logger.info(f"Building the UCX wheel from {root}")
+    args = [sys.executable, "-m", "pip", "wheel", "--no-deps", "--quiet", "--wheel-dir", str(target_dir), str(root)]
+    result = subprocess.run(args, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise AppDeploymentError(f"Building the UCX wheel failed:\n{result.stderr or result.stdout}")
+    wheels = sorted(target_dir.glob("databricks_labs_ucx-*.whl"))
+    if not wheels:
+        raise AppDeploymentError(f"Building the UCX wheel produced no wheel in {target_dir}")
+    return wheels[-1]
+
+
+def cli_environment(ws: WorkspaceClient) -> dict[str, str]:
+    """Environment for a Databricks CLI subprocess, authenticated like the given workspace client.
+
+    The labs CLI passes the host and an auth type to UCX, but not the profile. A CLI subprocess that inherits them looks
+    up its token cache by host, which fails when the login was stored for the profile. So the subprocess gets the host
+    and a token of the workspace client that UCX is using, and no other Databricks authentication settings.
     """
-    index_url = index_url or os.environ.get("PIP_INDEX_URL") or DEFAULT_INDEX_URL
-    project_url = f"{index_url.rstrip('/')}/{DISTRIBUTION}/"
-    response = requests.get(project_url, headers={"Accept": "application/vnd.pypi.simple.v1+json"}, timeout=60)
-    response.raise_for_status()
-    filename = wheel_filename(version)
-    files = [f for f in response.json().get("files", []) if f.get("filename") == filename]
-    if not files:
-        raise AppDeploymentError(f"{filename} not found on the package index. Pass a locally built wheel with --wheel.")
-    expected = files[0].get("hashes", {}).get("sha256")
-    if not expected:
-        raise AppDeploymentError(f"The package index publishes no sha256 digest for {filename}")
-    path = target_dir / filename
-    with requests.get(urljoin(project_url, files[0]["url"]), stream=True, timeout=300) as download:
-        download.raise_for_status()
-        with path.open("wb") as f:
-            for chunk in download.iter_content(chunk_size=1 << 20):
-                f.write(chunk)
-    actual = sha256(path)
-    if actual != expected:
-        path.unlink()
-        raise AppDeploymentError(f"sha256 of {filename} is {actual}, but the package index publishes {expected}")
-    logger.info(f"Downloaded {filename} (sha256 {actual})")
-    return path
+    authorization = ws.config.authenticate().get("Authorization", "")
+    if not authorization.startswith("Bearer "):
+        raise AppDeploymentError("Can't pass the workspace authentication to the Databricks CLI: no bearer token")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("DATABRICKS_", "ARM_", "AZURE_", "GOOGLE_"))}
+    env["DATABRICKS_HOST"] = str(ws.config.host)
+    env["DATABRICKS_TOKEN"] = authorization.removeprefix("Bearer ")
+    env["DATABRICKS_AUTH_TYPE"] = "pat"
+    return env
 
 
-def run_bundle_command(args: list[str], cwd: Path) -> None:
-    """Run a Databricks CLI command. Authentication is inherited from the environment, like the labs CLI sets it."""
+def run_bundle_command(args: list[str], cwd: Path, env: dict[str, str]) -> None:
+    """Run a Databricks CLI command, authenticated through the given environment, see :func:`cli_environment`."""
     cli = shutil.which("databricks")
     if not cli:
         raise AppDeploymentError("Databricks CLI not found on PATH: it's needed to deploy the app bundle")
     logger.info(f"Running: databricks {' '.join(args)}")
-    result = subprocess.run([cli, *args], cwd=cwd, capture_output=True, text=True, check=False)
+    result = subprocess.run([cli, *args], cwd=cwd, env=env, capture_output=True, text=True, check=False)
     if result.returncode != 0:
         raise AppDeploymentError(f"databricks {' '.join(args[:2])} failed:\n{result.stderr or result.stdout}")
 
@@ -112,35 +124,35 @@ class AppDeployer:
         install_state: InstallState,
         *,
         run_bundle: BundleRunner = run_bundle_command,
-        download_wheel: Callable[[str, Path], Path] = download_released_wheel,
+        build: WheelBuilder = build_wheel,
+        name: str | None = None,
     ):
         self._ws = ws
         self._installation = installation
         self._config = config
         self._install_state = install_state
         self._run_bundle = run_bundle
-        self._download_wheel = download_wheel
+        self._build = build
+        self._name = name or app_name()
 
-    def deploy(self, *, app_name: str, run_as_sp: bool, wheel: Path | None = None) -> DeployedApp:
+    def deploy(self, *, run_as_sp: bool) -> DeployedApp:
         auth_mode = AuthMode.SP if run_as_sp else AuthMode.OBO
         with tempfile.TemporaryDirectory(prefix="ucx-app-") as tmp:
-            staging = Path(tmp)
-            if wheel is None:
-                if "+" in __version__ or "dev" in __version__:
-                    raise AppDeploymentError(f"UCX {__version__} is not a release: pass a wheel with --wheel")
-                wheel = self._download_wheel(__version__, staging)
+            staging = Path(tmp) / "bundle"
+            wheel = self._build(Path(tmp))
             self._stage(staging, wheel, auth_mode)
             variables = [
-                f"--var=app_name={app_name}",
+                f"--var=app_name={self._name}",
                 f"--var=warehouse_id={self._config.warehouse_id}",
-                f"--var=bundle_root={self._installation.install_folder()}/app",
+                f"--var=bundle_root={self._bundle_root()}",
             ]
-            self._run_bundle(["bundle", "deploy", *variables], staging)
-            self._run_bundle(["bundle", "run", APP_RESOURCE_KEY, *variables], staging)
-        app = self._ws.apps.get(app_name)
+            env = cli_environment(self._ws)
+            self._run_bundle(["bundle", "deploy", *variables], staging, env)
+            self._run_bundle(["bundle", "run", APP_RESOURCE_KEY, *variables], staging, env)
+        app = self._ws.apps.get(self._name)
         service_principal = app.service_principal_client_id
         if not service_principal:
-            raise AppDeploymentError(f"App {app_name} has no service principal")
+            raise AppDeploymentError(f"App {self._name} has no service principal")
         self._grant_job_runs(service_principal)
         if auth_mode == AuthMode.SP:
             self._grant_install_folder(service_principal)
@@ -148,7 +160,12 @@ class AppDeployer:
                 f"The app runs as service principal {service_principal}: grant it read access to the inventory "
                 f"schema hive_metastore.{self._config.inventory_database}, and to the tables it migrates."
             )
-        return DeployedApp(name=app_name, url=app.url or "", service_principal=service_principal)
+        return DeployedApp(name=self._name, url=app.url or "", service_principal=service_principal)
+
+    def _bundle_root(self) -> str:
+        """The bundle folder, as a full workspace path: the Apps API rejects a source code path without /Workspace."""
+        folder = f"{self._installation.install_folder()}/app/{self._name}"
+        return folder if folder.startswith("/Workspace/") else f"/Workspace{folder}"
 
     def _stage(self, staging: Path, wheel: Path, auth_mode: AuthMode) -> None:
         """Lay out the bundle: databricks.yml, and app/ with app.yaml, requirements.txt and the wheel.
@@ -159,9 +176,7 @@ class AppDeployer:
             names = set(archive.namelist())
             missing = {FRONTEND_INDEX, f"{BUNDLE_PREFIX}requirements.txt"} - names
             if missing:
-                raise AppDeploymentError(
-                    f"{wheel.name} doesn't contain the app ({', '.join(sorted(missing))}): build it with `make build`"
-                )
+                raise AppDeploymentError(f"{wheel.name} doesn't contain the app ({', '.join(sorted(missing))})")
 
             def read(name: str) -> str:
                 return archive.read(f"{BUNDLE_PREFIX}{name}").decode("utf-8")

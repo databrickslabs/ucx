@@ -692,13 +692,13 @@ It can also be used to debug issues related to table aliasing.
 ### `deploy-app`
 
 ```text
-databricks labs ucx deploy-app [--app-name ucx] [--run-as-sp false] [--wheel <path>]
+databricks labs ucx deploy-app [--run-as-sp false]
 ```
 
 Deploys the [UCX App](/docs/reference/app), a Databricks App to run the assessment, review and edit the
-[table mapping](#create-table-mapping), and [migrate tables](#migrate-tables) from a web UI. Requires the Databricks
-CLI with asset bundle support. See [Deploying the app](/docs/reference/app#deploying-the-app) for the flags and what
-the command changes in the workspace.
+[table mapping](#create-table-mapping), and [migrate tables](#migrate-tables) from a web UI. The app is named after
+the UCX version, for example `ucx-app-0-61-0`. Requires the Databricks CLI with asset bundle support. See
+[Deploying the app](/docs/reference/app#deploying-the-app) for what the command changes in the workspace.
 
 ## Pipeline migration commands
 

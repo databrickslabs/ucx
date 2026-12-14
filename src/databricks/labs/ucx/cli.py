@@ -983,18 +983,15 @@ def migrate_dlt_pipelines(
 
 
 @ucx.command
-def deploy_app(
-    w: WorkspaceClient,
-    app_name: str = "ucx",
-    run_as_sp: bool = False,
-    wheel: str | None = None,
-    ctx: WorkspaceContext | None = None,
-) -> None:
-    """Deploy the UCX Databricks App, a web UI to run the assessment, edit the table mapping and migrate tables."""
+def deploy_app(w: WorkspaceClient, run_as_sp: bool = False, ctx: WorkspaceContext | None = None) -> None:
+    """Deploy the UCX Databricks App, a web UI to run the assessment, edit the table mapping and migrate tables.
+
+    The app is named after the UCX version, for example ucx-app-0-61-0, and runs a wheel built from the UCX source.
+    """
     ctx = ctx or WorkspaceContext(w)
     deployer = AppDeployer(ctx.workspace_client, ctx.installation, ctx.config, ctx.install_state)
-    app = deployer.deploy(app_name=app_name, run_as_sp=run_as_sp, wheel=Path(wheel) if wheel else None)
-    logger.info(f"UCX app deployed: {app.url}")
+    app = deployer.deploy(run_as_sp=run_as_sp)
+    logger.info(f"UCX app {app.name} deployed: {app.url}")
     if app.url:
         webbrowser.open(app.url)
 

@@ -15,14 +15,9 @@ only-include = [
     "/tests/",
     "/uv.lock",
 ]
-# Built by `make app-ui` and `make app-requirements`, not checked in: the wheel is built from the sdist, so they
-# have to be in it.
-artifacts = ["/src/databricks/labs/ucx/app/static/", "/src/databricks/labs/ucx/app/bundle/requirements.txt"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/databricks"]
-# Built by `make app-ui` and `make app-requirements`, not checked in, so they have to be included explicitly.
-artifacts = ["src/databricks/labs/ucx/app/static/", "src/databricks/labs/ucx/app/bundle/requirements.txt"]
 
 [tool.uv]
 required-version = "~=0.13.7"

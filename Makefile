@@ -37,7 +37,8 @@ coverage:
 	$(UV_TEST) --cov src tests/unit --cov-report=html --cov-fail-under=89
 	open htmlcov/index.html
 
-# The app frontend is a static export, built into the Python package so that it ships in the wheel.
+# The app frontend is a static export, committed in the Python package: `deploy-app` builds the wheel with it from
+# source, without Node.js. Run after changing app-ui/; CI checks that the committed export is up to date.
 APP_UI_STATIC := src/databricks/labs/ucx/app/static
 
 app-ui:
@@ -45,14 +46,14 @@ app-ui:
 	rm -rf $(APP_UI_STATIC)
 	cp -R app-ui/out $(APP_UI_STATIC)
 
-# Hashed requirements of the app, from uv.lock: `deploy-app` installs exactly these in the app environment.
+# Hashed requirements of the app, from uv.lock: the app installs exactly these. Committed; run after changing uv.lock.
 APP_REQUIREMENTS := src/databricks/labs/ucx/app/bundle/requirements.txt
 
 app-requirements:
 	uv export --frozen --extra app --no-default-groups --no-emit-project --no-header --no-annotate \
 		--format requirements-txt --output-file $(APP_REQUIREMENTS)
 
-build: app-ui app-requirements
+build:
 	uv build --require-hashes --build-constraints=.build-constraints.txt
 
 lock-dependencies: UV_FROZEN := 0

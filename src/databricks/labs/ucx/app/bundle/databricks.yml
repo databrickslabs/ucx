@@ -27,10 +27,9 @@ resources:
             id: ${var.warehouse_id}
             permission: CAN_USE
       # On-behalf-of-user access. There is no scope for the Jobs API: workflows always run as the app's service
-      # principal, which deploy-app grants CAN_MANAGE_RUN on the UCX jobs.
+      # principal, which deploy-app grants CAN_MANAGE_RUN on the UCX jobs. Databricks adds the default scopes
+      # iam.current-user:read and iam.access-control:read itself, and rejects them when they are listed here.
       user_api_scopes:
-        - iam.current-user:read
-        - iam.access-control:read
         - sql
         - workspace.workspace
         - catalog.catalogs:read

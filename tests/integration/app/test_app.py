@@ -1,6 +1,5 @@
 import logging
 from datetime import timedelta
-from pathlib import Path
 from unittest.mock import create_autospec
 
 import requests
@@ -152,29 +151,34 @@ def _describe_failure(ws: WorkspaceClient, run: Run) -> str:
     return "\n".join(lines)
 
 
-def test_deploy_app_end_to_end(ws, installation_ctx, make_random, env_or_skip) -> None:
-    """Deploys the app with `deploy-app` and calls its API. Needs a wheel built with `make build`."""
-    wheel = Path(env_or_skip("UCX_APP_WHEEL"))
+def test_deploy_app_end_to_end(ws, installation_ctx, make_random) -> None:
+    """Deploys the app like `deploy-app` does, building the wheel from this checkout, and calls its API."""
     installation_ctx.workspace_installation.run()
-    app_name = f"ucx-test-{make_random(6).lower()}"
-    deployer = AppDeployer(ws, installation_ctx.installation, installation_ctx.config, installation_ctx.install_state)
+    # A unique name instead of ucx-app-<version>, so that concurrent test runs don't share an app.
+    name = f"ucx-test-{make_random(6).lower()}"
+    deployer = AppDeployer(
+        ws, installation_ctx.installation, installation_ctx.config, installation_ctx.install_state, name=name
+    )
     try:
-        deployed = deployer.deploy(app_name=app_name, run_as_sp=False, wheel=wheel)
-        assert deployed.url
-
-        # The workspace token is accepted by the app proxy, and forwarded to the app as the user's token.
-        status = _get_when_ready(f"{deployed.url}/api/status", ws.config.authenticate())
-        assert status.json()["user"] == ws.current_user.me().user_name
-        assert status.json()["install_folder"] == installation_ctx.installation.install_folder()
-
-        # Jobs go through the app's service principal, which deploy-app granted CAN_MANAGE_RUN.
-        active = requests.get(f"{deployed.url}/api/runs/active", headers=ws.config.authenticate(), timeout=60)
-        assert active.status_code == 200, active.text
+        deployed = deployer.deploy(run_as_sp=False)
+        assert deployed.name == name
+        _check_deployed_app(ws, deployed.url, installation_ctx.installation.install_folder())
     finally:
         try:
-            ws.apps.delete(app_name)
+            ws.apps.delete(name)
         except NotFound:
             pass
+
+
+def _check_deployed_app(ws: WorkspaceClient, url: str, install_folder: str) -> None:
+    assert url
+    # The workspace token is accepted by the app proxy, and forwarded to the app as the user's token.
+    status = _get_when_ready(f"{url}/api/status", ws.config.authenticate())
+    assert status.json()["user"] == ws.current_user.me().user_name
+    assert status.json()["install_folder"] == install_folder
+    # Jobs go through the app's service principal, which deploy-app granted CAN_MANAGE_RUN.
+    active = requests.get(f"{url}/api/runs/active", headers=ws.config.authenticate(), timeout=60)
+    assert active.status_code == 200, active.text
 
 
 @retried(on=[AssertionError], timeout=timedelta(minutes=5))

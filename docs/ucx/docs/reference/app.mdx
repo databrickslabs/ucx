@@ -21,35 +21,36 @@ The app works with an existing UCX installation: [install UCX](/docs/installatio
 ## Deploying the app
 
 ```text
-databricks labs ucx deploy-app [--app-name ucx] [--run-as-sp false] [--wheel <path>]
+databricks labs ucx deploy-app [--run-as-sp false]
 ```
 
-| Flag          | Default | Description                                                                                                  |
-|---------------|---------|--------------------------------------------------------------------------------------------------------------|
-| `--app-name`  | `ucx`   | Name of the app in the workspace. App names are unique per workspace.                                        |
+| Flag          | Default | Description                                                                                                                         |
+|---------------|---------|-------------------------------------------------------------------------------------------------------------------------------------|
 | `--run-as-sp` | `false` | Access the UCX installation, the inventory and Unity Catalog as the app's service principal, see [Authentication](#authentication). |
-| `--wheel`     |         | A UCX wheel built with `make build`, instead of the released wheel. For development and offline deployments. |
+
+The app is named after the installed UCX version: `ucx-app-0-61-0` for UCX 0.61.0. Running `deploy-app` again for the
+same version updates that app; after upgrading UCX, `deploy-app` creates a new app for the new version, and you can
+delete the old one.
 
 The command:
 
-1. Downloads the released UCX wheel of the installed version from the package index (`PIP_INDEX_URL`, or PyPI), and
-   verifies it against the sha256 digest that the index publishes. The wheel contains the app, including its web UI.
+1. Builds the UCX wheel from the installed UCX source, like the UCX installer does for its workflows. The wheel
+   contains the app and its web UI, so this needs only Python: no Node.js.
 2. Deploys the app as an [asset bundle](https://docs.databricks.com/en/dev-tools/bundles/index.html) with the
-   Databricks CLI (`databricks bundle deploy`, then `databricks bundle run`). The bundle files go into the `app`
-   folder of the UCX installation.
+   Databricks CLI (`databricks bundle deploy`, then `databricks bundle run`). The bundle files go into the
+   `app/<app name>` folder of the UCX installation.
 3. Grants the app's service principal `CAN MANAGE RUN` on the UCX jobs.
 4. Opens the app in your browser.
 
-The app installs exactly the dependency versions of the UCX release, with hashes, from `requirements.txt` in the
-wheel. Run `deploy-app` again after upgrading UCX, to deploy the matching app.
+The app installs exactly the dependency versions of UCX, with hashes, from `requirements.txt` in the wheel.
 
 ## Authentication
 
 By default the app acts **on behalf of the logged-in user**: it reads and writes the UCX installation (including
 `mapping.csv`), queries the inventory, and checks Unity Catalog with the user's own permissions, like the CLI does. The
 app requests these [user authorization scopes](https://docs.databricks.com/en/dev-tools/databricks-apps/auth.html):
-`sql`, `workspace.workspace`, `catalog.catalogs:read`, `catalog.schemas:read`, `catalog.tables:read`, and the default
-`iam.current-user:read` and `iam.access-control:read`.
+`sql`, `workspace.workspace`, `catalog.catalogs:read`, `catalog.schemas:read` and `catalog.tables:read`, plus the
+defaults that Databricks adds to every app with user authorization: `iam.current-user:read` and `iam.access-control:read`.
 
 User authorization has no scope for the Jobs API. So **workflows always run as the app's service principal**, which
 `deploy-app` grants `CAN MANAGE RUN` on the UCX jobs:
@@ -96,6 +97,6 @@ or two source tables to the same destination table.
 |------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------|
 | `No user token forwarded to the app`                       | User authorization is not enabled for the app. Redeploy with `deploy-app`, or deploy with `--run-as-sp true`.             |
 | `Workflow '...' is not installed`                          | The UCX installation doesn't have the workflow. Reinstall or upgrade UCX, then run `deploy-app` again.                    |
-| `<file> not found on the package index`                    | The installed UCX version isn't released, for example a development install. Build a wheel with `make build` and pass `--wheel`. |
+| `Building the UCX wheel failed`                            | Building needs the `hatchling` build backend from your package index (PyPI, or `PIP_INDEX_URL`). Check that `pip` can reach it. |
 | The app can't find the UCX installation                    | On-behalf-of-user, the app looks for UCX like the CLI does: in your home folder or in `/Applications/ucx`. Install UCX for the user, or globally. |
 | The dashboard is blank                                     | See [Assessment dashboard](#assessment-dashboard).                                                                        |

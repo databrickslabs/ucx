@@ -125,8 +125,8 @@ jobs:
           git diff --exit-code
 
   app:
-    # The UCX Databricks App: type-check and build the frontend, then build the wheel and check that it contains the
-    # app. Release builds must run `make build` the same way, see docs/ucx/docs/dev/contributing.mdx.
+    # The UCX Databricks App: the frontend export and the hashed requirements are committed, so that `deploy-app` can
+    # build the wheel without Node.js or uv. Check that they match app-ui/ and uv.lock, and that the wheel has them.
     runs-on:
       group: databrickslabs-protected-runner-group
       labels: linux-ubuntu-latest
@@ -163,7 +163,18 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm typecheck
 
-      - name: Build the wheel with the app
+      - name: Check that the committed frontend and requirements are up to date
+        run: |
+          set -euo pipefail
+          make app-ui app-requirements
+          changes="$(git status --porcelain -- src/databricks/labs/ucx/app/static src/databricks/labs/ucx/app/bundle)"
+          if [[ -n "${changes}" ]]; then
+            printf '::error::%s\n' 'Run `make app-ui app-requirements` and commit the result:'
+            printf '%s\n' "${changes}"
+            exit 1
+          fi
+
+      - name: Build the wheel
         run: make build
 
       - name: Check that the wheel contains the app

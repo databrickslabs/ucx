@@ -154,6 +154,3 @@ dev/cleanup.py
 *.out
 foo
 
-# UCX app frontend, built by `make app-ui`
-src/databricks/labs/ucx/app/static/
-src/databricks/labs/ucx/app/bundle/requirements.txt

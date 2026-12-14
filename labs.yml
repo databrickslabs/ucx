@@ -395,12 +395,9 @@ commands:
 
   - name: deploy-app
     description: Deploy the UCX Databricks App, a web UI to run the assessment, review and edit the table mapping, and
-      migrate tables. Requires the Databricks CLI with bundle support.
+      migrate tables. The app is named after the UCX version, for example ucx-app-0-61-0. Requires the Databricks CLI
+      with bundle support.
     flags:
-      - name: app-name
-        description: (Optional) Name of the app in the workspace. Default is "ucx".
       - name: run-as-sp
         description: (Optional) Run every operation as the app's service principal instead of the logged-in user.
           Workflows always run as the service principal. Default is false.
-      - name: wheel
-        description: (Optional) Path to a UCX wheel built with `make build`, instead of downloading the released one.
