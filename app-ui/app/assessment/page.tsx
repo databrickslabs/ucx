@@ -1,7 +1,7 @@
 "use client";
 
 import { ExternalLink, Play } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
 
 import { useRuns } from "@/components/runs";
@@ -19,6 +19,9 @@ export default function AssessmentPage() {
   const [starting, setStarting] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const { data: dashboard, error: dashboardError } = useSWR<Dashboard>("/api/assessment/dashboard", fetcher);
+  // Read after hydration: the static export has no host at build time.
+  const [appDomain, setAppDomain] = useState("the app's domain");
+  useEffect(() => setAppDomain(window.location.host), []);
 
   async function runAssessment() {
     setStarting(true);
@@ -82,8 +85,23 @@ export default function AssessmentPage() {
               className="h-[640px] w-full rounded-lg border border-border bg-zinc-50"
             />
             <Alert tone="warn" className="mt-3">
-              If the dashboard doesn&apos;t load here, dashboard embedding may be off for this workspace, or the
-              app&apos;s domain isn&apos;t allow-listed. Use <b>Open in new tab</b> instead.
+              <p>
+                If the dashboard doesn&apos;t load here, a workspace admin needs to allow embedding it in this app:
+              </p>
+              <ol className="my-1.5 list-decimal pl-5">
+                <li>
+                  In the workspace, open <b>Settings</b> &gt; <b>Security</b> &gt; <b>External access</b>.
+                </li>
+                <li>
+                  Set <b>Embed dashboards</b> to <b>Allow approved domains</b>.
+                </li>
+                <li>
+                  Click <b>Manage</b>, add <code>{appDomain}</code>, and click <b>Save</b>.
+                </li>
+              </ol>
+              <p>
+                Then reload this page. Until then, use <b>Open in new tab</b>.
+              </p>
             </Alert>
           </>
         )}

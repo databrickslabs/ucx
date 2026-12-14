@@ -81,9 +81,15 @@ while they are not met.
 
 ## Assessment dashboard
 
-The **Assessment** page embeds the assessment dashboard that UCX deployed. Embedding needs to be allowed for the
-workspace, with the app's domain on the list of allowed domains: see
-[Embed a dashboard](https://docs.databricks.com/en/dashboards/embed.html). Otherwise, use **Open in new tab**.
+The **Assessment** page embeds the assessment dashboard that UCX deployed. A workspace admin needs to allow embedding
+dashboards in the app, see [Manage dashboard embedding](https://docs.databricks.com/en/ai-bi/admin/embed.html):
+
+1. In the workspace, open **Settings** > **Security** > **External access**.
+2. Set **Embed dashboards** to **Allow approved domains**.
+3. Click **Manage**, add the domain of the app, for example `ucx-app-0-61-0-1234567890123456.aws.databricksapps.com`,
+   and click **Save**. The **Assessment** page shows the exact domain to add.
+
+Until then, use **Open in new tab**.
 
 <Admonition type="tip" title="Table mapping edits">
 The app saves the mapping to the same `mapping.csv` as the CLI. **Create from assessment** replaces the existing mapping,

@@ -1,3 +1,3 @@
-:HL["/_next/static/chunks/0qt2yjrrzbw3x.css","style"]
+:HL["/_next/static/chunks/0wp4_7rpvu6yz.css","style"]
 1:[["children",{"s":"__PAGE__","h":160}]]
 0:{"b":"ucx-app","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
